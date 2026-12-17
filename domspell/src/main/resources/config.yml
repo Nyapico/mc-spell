@@ -1,0 +1,66 @@
+# 呪文「雷霆」— 本家 SRPG の SPELL_THUNDERBOLT を、依存なしで再現したもの。
+#
+# **バニラの挙動は一切変えない。** ダメージ計算にも体力にも触らない。
+# 撃てるのは domspell.use を持つ人だけ（既定 op）。
+
+spell:
+  # 杖として扱うアイテム。これを持って右クリック長押しで詠唱する。
+  wand-material: BLAZE_ROD
+  # 詠唱時間（秒）。押し続ける必要がある
+  cast-time: 2.0
+  # 再使用まで（秒）
+  cooldown: 1.0
+  # 視線の先を何 m まで見るか
+  range: 48.0
+  # 着弾点の効果半径（m）
+  radius: 2.5
+  # 与ダメージ。**バニラのダメージとして入る**（防具・耐性はバニラどおり効く）
+  damage: 5.0
+  # true にするとこの攻撃で死ぬようになる。既定は false で、
+  # **体力が 1 残るところまでしか削らない**
+  lethal: false
+  # 魔法陣を敷いてから落雷までの間（秒）。本家は 0.7
+  warn: 0.7
+
+# 見た目。リソースパックの srpg 名前空間を使う。
+# パックが入っていない環境では particle-only: true にすると
+# パーティクルだけで描く（見た目は変わるが動く）
+vfx:
+  particle-only: false
+  circle:
+    item-model: "srpg:magic_circle"
+    radius: 2.5
+    # 陣の色（RGB）。モデルは白で作られているので、白のままにしたいなら FFFFFF。
+    color: "FFFFFF"
+    # 回転の速さ（毎分の回転数）。本家の既定は 15
+    rpm: 15.0
+    # 出るときに広がる tick 数 / 消えるときに縮む tick 数
+    fade-in-ticks: 5
+    fade-out-ticks: 10
+    # 詠唱中に足元へ出す陣の大きさ。**これが無いと詠唱の 2 秒が無反応に見える**
+    cast-radius: 1.7
+  lightning:
+    item-model: "srpg:lightning"
+    # 本家 LightningBolts.Options.defaults() と同じ値
+    height: 30.0      # 上空どこから落ちるか
+    spread: 6.0       # 落雷開始点の水平ゆらぎ
+    levels: 5         # 中点をずらす回数（多いほど細かく折れる）
+    sway: 0.3         # 1 回あたりのずらし幅（区間長に対する比）
+    branches: 4       # 枝の数
+    width: 0.45       # 線の太さ
+    strokes: 3        # 何回光らせるか
+    gap: 2            # 光らせる間隔（tick）
+    view-range: 3.0   # ItemDisplay の表示距離
+  sound: true
+
+# クライアント MOD 連携（mcrpg:keys / protocol 4）。
+# 既存の MOD をそのまま使える。MOD が無くても右クリックで撃てる。
+mod:
+  enabled: true
+  # MOD から届いた電文をログに出す。つながらないときの切り分け用
+  debug: false
+  # まだ何も割り当てていない人に、最初から入れておくキー。
+  # **MOD_1 〜 MOD_12 のいずれか。** F や数字キーは通常操作と重なるので、
+  # 本家と同じく MOD 専用キーだけを受ける。
+  # 各自 /domspell bind で変えられる（binds.yml に残る）。
+  default-key: MOD_1

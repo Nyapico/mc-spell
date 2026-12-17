@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# domspell のビルド（Gradle 不使用。paper-api に対して直接コンパイルする）
+#
+# 使い方:
+#   bash build.sh
+#
+# 出力:
+#   dist/domspell-<version>.jar   （version は src/main/resources/plugin.yml から読む）
+#
+# 必要なもの:
+#   - JDK 21 以上（javac / jar）
+#   - paper-api / adventure / PlaceholderAPI の jar
+#
+# 依存 jar は次の順で探す:
+#   1. 環境変数 LIBS に jar を置いたディレクトリを指定
+#   2. このリポジトリ直下の libs/
+#   3. ../NationSystem/libs/（同じ作業ツリーに置いてある前提）
+#   4. ~/.gradle/caches 以下（PlaceholderAPI はここに落ちていることが多い）
+set -e
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+MODULE="$ROOT/domspell"
+SRC="$MODULE/src/main/java"
+RES="$MODULE/src/main/resources"
+OUT="$ROOT/build"
+DIST="$ROOT/dist"
+
+# plugin.yml は CRLF で保存されている。tr で CR を落とさないと、
+# バージョン文字列に \r が混ざってファイル名が壊れる（ls では見えるのに開けない jar ができる）。
+VERSION="$(grep -E '^version:' "$RES/plugin.yml" | head -1 | tr -d '\r' | awk '{print $2}')"
+[ -n "$VERSION" ] || { echo "plugin.yml から version を読めませんでした" >&2; exit 1; }
+
+# --- 依存 jar を集める -------------------------------------------------------
+CP=""
+add_dir() {
+  [ -d "$1" ] || return 0
+  for j in "$1"/*.jar; do
+    [ -e "$j" ] || continue
+    CP="$CP:$j"
+  done
+}
+
+# 依存 jar の置き場は環境ごとに違うので、このファイルには書かない。
+# ローカル固有の設定は .buildrc に書く（リポジトリには含めない）:
+#   EXTRA_LIBS=/path/to/libs
+[ -f "$ROOT/.buildrc" ] && . "$ROOT/.buildrc"
+
+add_dir "${LIBS:-}"
+add_dir "${EXTRA_LIBS:-}"
+add_dir "$ROOT/libs"
+add_dir "$ROOT/../NationSystem/libs"
+
+# PlaceholderAPI は libs に無ければ Gradle のキャッシュから拾う
+case "$CP" in
+  *placeholderapi*) ;;
+  *)
+    PAPI="$(find "$HOME/.gradle/caches" -iname 'placeholderapi-*.jar' 2>/dev/null | head -1)"
+    [ -n "$PAPI" ] && CP="$CP:$PAPI"
+    ;;
+esac
+
+# Display の Transformation は JOML の型を使う。paper-api には同梱されていないので
+# Gradle のキャッシュか Paper の libraries から拾う（無いとコンパイルが通らない）
+case "$CP" in
+  *joml*) ;;
+  *)
+    JOML="$(find "$HOME/.gradle/caches" /var/lib/pterodactyl/volumes/*/libraries -iname 'joml-*.jar' 2>/dev/null | sort -V | tail -1)"
+    [ -n "$JOML" ] && CP="$CP:$JOML"
+    ;;
+esac
+
+# paper-api の Material 等は guava の型に依存する。無いと
+# 「Cannot attach type annotations ... Multimap not found」でコンパイルが落ちる
+case "$CP" in
+  *guava*) ;;
+  *)
+    GUAVA="$(find "$HOME/.gradle/caches" /opt/minecraft/libraries -iname 'guava-*-jre.jar' 2>/dev/null | sort -V | tail -1)"
+    [ -n "$GUAVA" ] && CP="$CP:$GUAVA"
+    ;;
+esac
+
+CP="${CP#:}"
+[ -n "$CP" ] || { echo "依存 jar が見つかりません。LIBS を指定してください" >&2; exit 1; }
+
+case "$CP" in
+  *ExcellentCrates*) ;;
+  *) echo "ExcellentCrates.jar が見つかりません（キーの配布に要ります）" >&2; exit 1 ;;
+esac
+
+case "$CP" in
+  *[Vv]ault*) ;;
+  *) echo "Vault.jar が見つかりません（お金の報酬のコンパイルに要ります）" >&2; exit 1 ;;
+esac
+
+case "$CP" in
+  *paper-api*) ;;
+  *) echo "paper-api が見つかりません。libs/ に置くか LIBS を指定してください" >&2; exit 1 ;;
+esac
+
+# --- コンパイル --------------------------------------------------------------
+rm -rf "$OUT"
+mkdir -p "$OUT/classes" "$DIST"
+
+echo "== version: $VERSION"
+echo "== compile: $SRC"
+find "$SRC" -name '*.java' > "$OUT/sources.txt"
+javac -nowarn -encoding UTF-8 --release 21 -cp "$CP" -d "$OUT/classes" @"$OUT/sources.txt"
+
+# --- パッケージング ----------------------------------------------------------
+cp -r "$RES/." "$OUT/classes/"
+JAR="$DIST/domspell-$VERSION.jar"
+rm -f "$JAR"
+(cd "$OUT/classes" && jar --create --file "$JAR" .)
+
+echo "== built: $JAR"
+echo "OK"

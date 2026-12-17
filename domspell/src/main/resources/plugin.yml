@@ -1,0 +1,18 @@
+name: domspell
+version: 1.0.0
+main: net.domcraft.domspell.DomSpellPlugin
+api-version: '1.21'
+description: 杖の呪文（雷霆）。MythicLib / MMOCore / MMOItems に依存せず、バニラの挙動を変えない
+softdepend: [floodgate]
+commands:
+  domspell:
+    description: 呪文のテストと設定
+    usage: /domspell cast|give|reload
+    aliases: [dspell]
+permissions:
+  domspell.use:
+    description: 呪文を撃てる。**既定は op のみ**
+    default: op
+  domspell.admin:
+    description: /domspell reload と give
+    default: op
